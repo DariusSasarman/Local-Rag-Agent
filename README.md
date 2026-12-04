@@ -1,27 +1,82 @@
 # Local-Rag-Agent
 
-I'm studying Generative AI technologies and this repo serves as my practical exercise workspace.
+I made this project to learn more about Generative AI and build a Retrieval-Augmented Generation (RAG) system from the ground up.
 
-This is the current architecture
+It lets you add your own documents to a local database, then chat with a language model that uses relevant passages from those documents to answer your questions. The chat model and retrieval models run locally; model files are downloaded the first time they are needed.
+
+## What it does
+
+- Ingests documents through a Gradio interface.
+- Splits document text into overlapping chunks and stores them locally.
+- Finds relevant chunks using both semantic (vector) search and keyword (BM25) search.
+- Combines the search results and reranks them before passing the best matches to the language model.
+- Keeps recent chat history and rewrites follow-up questions so they can be searched on their own.
+- Includes a FiQA benchmark script to compare retrieval quality.
+
+## How it works
+
 ```mermaid
 flowchart LR
-    subgraph di[Data Ingestion]
-        PFD["process_folder()"] --> File["ingest_document()"] 
-        File --> Save["save_document()"]
-    end
-    di --> rt
-    subgraph rt[Runtime execution loop]
-        st[Start] --> chk{History not null?}
-        chk -->|yes| condense["condense.invoke()"]
-        chk -->|no| retrieve["hybrid_db.as_retriever().invoke()"]
-        condense --> retrieve
-        retrieve --> vec_ret["vec_ret.as_retriever.invoke()"]
-        retrieve --> key_ret["key_ret.as_retriever.invoke()"]
-        vec_ret --> r_kkf["_reciprocal_rank_fusion()"]
-        key_ret --> r_kkf["_reciprocal_rank_fusion()"]
-        r_kkf --> crs_enc["reranker.rerank()"]
-        crs_enc --> ans["answer_chain.invoke()"]
-        ans --> prin["print('Answer...')"]
-        prin --> st
-    end
+    files[Documents] --> ingest[Load and split]
+    ingest --> vector[(Chroma vector store)]
+    ingest --> keywords[(SQLite BM25 store)]
+
+    question[Question and chat history] --> standalone[Rewrite follow-up question]
+    standalone --> vectorSearch[Vector search]
+    standalone --> keywordSearch[BM25 search]
+    vectorSearch --> fusion[Reciprocal Rank Fusion]
+    keywordSearch --> fusion
+    fusion --> rerank[Cross-encoder reranking]
+    rerank --> answer[Local Qwen model]
+    history[Recent chat history] --> answer
+    answer --> response[Answer]
 ```
+
+Documents are split into 500-character chunks with a 50-character overlap. The app searches both indexes, combines their rankings with Reciprocal Rank Fusion, then uses a cross-encoder to select the most relevant passages for the answer.
+
+## Technologies used
+
+- **Python** for the application and retrieval pipeline.
+- **Gradio** for the chat and document-ingestion interface.
+- **LangChain** for document loading, text splitting, prompts, and retrieval components.
+- **Chroma** and **BAAI/bge-m3** for local vector search.
+- **BM25s** and **SQLite** for keyword search.
+- **Qwen2.5-1.5B-Instruct** for local answer generation.
+- **Ettin reranker** for reranking retrieved passages.
+
+## How to run
+
+1. Create and activate a virtual environment:
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   On Windows, activate it with `.venv\Scripts\activate`.
+
+2. Install the dependencies:
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+3. Start the app from the project root:
+
+   ```bash
+   python user_interface/chat.py
+   ```
+
+   Open the local URL printed by Gradio. Use the **Document Database** tab to select and ingest documents, then ask questions in the **Chat** tab.
+
+The first run downloads the language, embedding, and reranking models. The app stores its runtime database under `user_interface/runtime/data`.
+
+## Retrieval evaluation
+
+The included test script evaluates BM25, vector, and hybrid retrieval against the FiQA benchmark, using NDCG@10 over a sample of 50 queries:
+
+```bash
+python -m test.run_test
+```
+
+If the FiQA dataset is not present yet, the script downloads it before running the evaluation.
