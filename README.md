@@ -27,7 +27,7 @@ flowchart LR
     vectorSearch --> fusion[Reciprocal Rank Fusion]
     keywordSearch --> fusion
     fusion --> rerank[Cross-encoder reranking]
-    rerank --> answer[Local Qwen model]
+    rerank --> answer[Local Qwen or remote Gemini]
     history[Recent chat history] --> answer
     answer --> response[Answer]
 ```
@@ -42,6 +42,7 @@ Documents are split into 500-character chunks with a 50-character overlap. The a
 - **Chroma** and **BAAI/bge-m3** for local vector search.
 - **BM25s** and **SQLite** for keyword search.
 - **Qwen2.5-1.5B-Instruct** for local answer generation.
+- **Google Gemini** as an optional remote answer model.
 - **Ettin reranker** for reranking retrieved passages.
 
 ## How to run
@@ -61,15 +62,22 @@ Documents are split into 500-character chunks with a 50-character overlap. The a
    python -m pip install -r requirements.txt
    ```
 
-3. Start the app from the project root:
+3. Start the app from the project root. The local Qwen model is used by default:
 
    ```bash
    python user_interface/chat.py
    ```
 
+   To use remote Gemini, replace the placeholder in `models/.env` with your Google
+   API key, then start the app with:
+
+   ```bash
+   python user_interface/chat.py remote
+   ```
+
    Open the local URL printed by Gradio. Use the **Document Database** tab to select and ingest documents, then ask questions in the **Chat** tab.
 
-The first run downloads the language, embedding, and reranking models. The app stores its runtime database under `user_interface/runtime/data`.
+The first local run downloads the language, embedding, and reranking models. The app stores its runtime database under `user_interface/runtime/data`.
 
 ## Retrieval evaluation
 

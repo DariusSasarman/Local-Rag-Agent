@@ -1,3 +1,5 @@
+import argparse
+from functools import partial
 import pandas as pd
 
 from retrievers.hybrid_retriever import HybridRetriever
@@ -93,8 +95,8 @@ def retrieve_documents(context_query : str = ""):
     free_gpu()
     return docs_ret
 
-def respond(message, history):
-    llm = LocalQwen()
+def respond(message, history, model_factory=LocalQwen):
+    llm = model_factory()
     hist = format_history(history)
     standalone = condense_history(llm, message, hist) if history else message
     standalone = standalone or message
@@ -102,11 +104,27 @@ def respond(message, history):
     return generate_answer(llm, docs, hist, message)
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "model",
+        nargs="?",
+        choices=("local", "remote"),
+        default="local",
+        help="Language model to use (default: local).",
+    )
+    args = parser.parse_args()
+    if args.model == "remote":
+        from models.api_model import RemoteGemini
+
+        model_factory = RemoteGemini
+    else:
+        model_factory = LocalQwen
+
     os.makedirs(COMMON_PATH,exist_ok=True)
     os.chdir(COMMON_PATH)
     with gr.Blocks() as demo:
         with gr.Tab("Chat"):
-            gr.ChatInterface(fn=respond)
+            gr.ChatInterface(fn=partial(respond, model_factory=model_factory))
         with gr.Tab("Document Database"):
             files = gr.File(file_count="multiple", label="Documents", type="filepath")
             btn = gr.Button("Ingest", variant="primary")
