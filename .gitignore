@@ -1,6 +1,8 @@
 .venv
 venv
 .env
+mace4
+prover9
 encoders/models
 models/models
 data/fiqa
